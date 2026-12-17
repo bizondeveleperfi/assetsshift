@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Чтение по губам</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2c2c2c);--soft:light-dark(#f3f3f3,#1a1a1a);--red:#e4002b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{border-top:10px solid var(--ink);padding:18px max(16px,calc(50% - 620px)) 10px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0;font-stretch:112%;font-weight:800;letter-spacing:-.01em}
+#status{color:var(--mute);font-size:15px}
+#status.err{color:var(--red)}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;padding:8px max(16px,calc(50% - 620px)) 40px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:#000;aspect-ratio:4/3;overflow:hidden}
+#view{width:100%;height:100%;display:block;object-fit:cover}
+#zoom{position:absolute;right:10px;bottom:10px;width:34%;aspect-ratio:2/1;border:2px solid #fff;background:#000}
+#rec{position:absolute;left:12px;top:12px;background:var(--red);color:#fff;font-weight:700;padding:4px 10px;font-size:14px;display:none}
+#rec.on{display:block}
+.start{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;color:#fff;padding:16px}
+.start[hidden]{display:none}
+.start p{margin:0;color:#bbb;font-size:15px;max-width:34ch}
+.meter{height:10px;background:var(--soft);position:relative;margin-top:10px}
+#mbar{height:100%;width:0;background:var(--ink);transition:width .06s}
+#mthr{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+label{font-size:15px}
+button,.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:8px 16px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=text],select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=range]{accent-color:var(--red);width:150px}
+.seg{display:inline-flex}.seg button{border-width:2px}.seg button+button{border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+h2{font-size:22px;margin:28px 0 8px;font-stretch:112%;font-weight:800}
+h2:first-child{margin-top:0}
+#out{min-height:150px;border-top:4px solid var(--ink);padding:12px 0;font-size:clamp(26px,3.4vw,40px);line-height:1.2;font-weight:700;overflow-wrap:anywhere}
+#out:empty::before{content:"Здесь появится то, что ты сказал губами";color:var(--mute);font-weight:400;font-size:18px}
+#out span.new{color:var(--red)}
+#cands{display:grid;gap:4px;margin-top:6px}
+.cand{display:grid;grid-template-columns:9em 1fr 3.5em;gap:8px;align-items:center;font-size:14px}
+.cand b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cand i{display:block;height:12px;background:var(--ink)}
+.cand:first-child i{background:var(--red)}
+.cand span{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+#hint{margin:8px 0 0;font-size:15px;color:var(--mute)}
+#hint.go{color:var(--red);font-weight:700;font-size:18px}
+ul{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+li.t{background:linear-gradient(90deg,color-mix(in srgb,var(--red) 14%,transparent),transparent)}
+li .w{font-weight:700;font-size:18px}
+li .d{font-size:13px;color:var(--mute)}
+.dots{letter-spacing:2px;color:var(--red)}
+li button{min-height:40px;padding:4px 12px;font-size:14px}
+.x{border-color:var(--line)}
+#acc{font-size:15px;margin-top:8px}
+details{margin-top:24px;border-top:1px solid var(--line);padding-top:8px;font-size:15px;color:var(--mute)}
+summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:32px}
+details p{max-width:70ch}
+@media(prefers-reduced-motion:reduce){#mbar{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Чтение по губам</h1>
+  <div id="status">Загружаю модель лица…</div>
+</header>
+<main>
+<section>
+  <div class="stage">
+    <canvas id="view" width="640" height="480"></canvas>
+    <canvas id="zoom" width="240" height="120"></canvas>
+    <div id="rec">● слушаю губы</div>
+    <div class="start" id="startBox">
+      <button class="red" id="camBtn" disabled>Включить камеру</button>
+      <label class="btn" style="border-color:#fff;color:#fff;background:transparent">Или открыть видео<input id="file" type="file" accept="video/*" hidden></label>
+      <p>Микрофон не нужен и не запрашивается. Всё считается на твоём компьютере, видео никуда не отправляется.</p>
+    </div>
+    <video id="vid" playsinline muted hidden></video>
+  </div>
+  <div class="meter" title="Движение губ"><div id="mbar"></div><div id="mthr"></div></div>
+  <div class="row">
+    <span class="seg" role="group" aria-label="Режим записи">
+      <button id="mAuto" aria-pressed="true">Авто</button>
+      <button id="mHold" aria-pressed="false">По кнопке</button>
+    </span>
+    <button id="holdBtn" class="pri" hidden>Держи, пока говоришь (пробел)</button>
+    <label>Чувствительность <input id="sens" type="range" min="1" max="10" value="6"></label>
+  </div>
+  <div class="row">
+    <label>Порог уверенности <input id="rej" type="range" min="10" max="40" value="22"></label>
+    <label><input id="speak" type="checkbox"> Произносить вслух</label>
+  </div>
+</section>
+
+<section>
+  <h2>Что ты сказал</h2>
+  <div id="out" aria-live="polite"></div>
+  <div class="row" style="margin-top:4px">
+    <button id="copy">Копировать</button>
+    <button id="undo">Убрать последнее</button>
+    <button id="clear" class="x">Очистить</button>
+  </div>
+  <div id="cands"></div>
+  <p id="hint">Сначала научи меня: добавь слова и запиши по 4–5 образцов каждого.</p>
+
+  <h2>Словарь</h2>
+  <form id="addForm" class="row" style="margin-top:0">
+    <input id="newWord" type="text" placeholder="Слово или фраза" style="flex:1 1 12em" autocomplete="off">
+    <button class="pri">Добавить</button>
+    <button type="button" id="preset">Набор: да, нет, привет…</button>
+  </form>
+  <ul id="list" style="margin-top:12px"></ul>
+  <div class="row">
+    <button id="test">Проверить точность</button>
+    <button id="exp">Сохранить в файл</button>
+    <label class="btn">Загрузить<input id="imp" type="file" accept=".json,application/json" hidden></label>
+    <button id="reset" class="x">Стереть всё</button>
+  </div>
+  <div id="acc"></div>
+
+  <details>
+    <summary>Как это работает и как получить хорошую точность</summary>
+    <p>Модель MediaPipe находит на лице 478 точек. Из точек губ и 20 параметров формы рта (открытие челюсти, вытягивание губ, улыбка и т.д.) для каждого кадра получается «отпечаток». Слово — это последовательность таких отпечатков. Новое движение губ сравнивается с твоими образцами методом динамической трансформации времени (DTW), поэтому темп речи может отличаться.</p>
+    <p>Советы: лицо целиком в кадре и хорошо освещено; между словами держи рот спокойно закрытым на полсекунды; проговаривай чётко, как будто тебя читают через стекло; записывай образцы в той же позе, в которой будешь пользоваться. Похожие по губам слова («мама» и «папа», «бы» и «пы») различаются плохо: это свойство чтения по губам вообще, а не только этой программы. Лучше выбирать слова, которые выглядят по-разному. 5 образцов на слово дают заметно лучше, чем 2.</p>
+    <p>Это не универсальное чтение по губам любой речи: программа узнаёт только слова из твоего словаря, и только у того, кто записал образцы.</p>
+  </details>
+</section>
+</main>
+
+<script type="module">
+import {FilesetResolver, FaceLandmarker} from './vendor/vision_bundle.mjs';
+{
+const $ = id => document.getElementById(id);
+const statusEl = $('status');
+const setStatus = (t, err) => { statusEl.textContent = t; statusEl.className = err ? 'err' : ''; };
+
+// ---------- features ----------
+const OUTER = [61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146];
+const INNER = [78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
+const PTS = [61,40,37,0,267,270,291,321,314,17,84,91, 78,81,13,311,308,402,14,178];
+const BS = [['jawOpen'],['mouthClose'],['mouthFunnel'],['mouthPucker'],['mouthLeft','mouthRight'],
+  ['mouthSmileLeft','mouthSmileRight'],['mouthFrownLeft','mouthFrownRight'],['mouthDimpleLeft','mouthDimpleRight'],
+  ['mouthStretchLeft','mouthStretchRight'],['mouthRollLower'],['mouthRollUpper'],['mouthShrugLower'],['mouthShrugUpper'],
+  ['mouthPressLeft','mouthPressRight'],['mouthLowerDownLeft','mouthLowerDownRight'],['mouthUpperUpLeft','mouthUpperUpRight'],['jawForward']];
+const NG = PTS.length*2, NB = BS.length, NS = 4, DIM = NG+NB+NS;
+const GROUPS = [[0,NG,1],[NG,NG+NB,1.2],[NG+NB,DIM,1]];
+const W = new Float32Array(DIM);
+for (const [a,b,w] of GROUPS) for (let i=a;i<b;i++) W[i] = w/Math.sqrt(b-a);
+const MOTION_IDX = []; for (let i=NG;i<DIM;i++) MOTION_IDX.push(i);
+
+function features(L, blend, vw, vh) {
+  const P = i => [L[i].x*vw, L[i].y*vh];
+  const [ax,ay] = P(33), [bx,by] = P(263);
+  const eye = Math.hypot(bx-ax, by-ay) || 1, ang = Math.atan2(by-ay, bx-ax);
+  const c = Math.cos(-ang), s = Math.sin(-ang);
+  let cx=0, cy=0; for (const i of [61,291,0,17]) { const [x,y]=P(i); cx+=x/4; cy+=y/4; }
+  const N = i => { const [x,y]=P(i); const dx=(x-cx)/eye, dy=(y-cy)/eye; return [dx*c-dy*s, dx*s+dy*c]; };
+  const f = new Float32Array(DIM);
+  PTS.forEach((i,k) => { const [x,y]=N(i); f[2*k]=x; f[2*k+1]=y; });
+  const m = {}; if (blend) for (const b of blend) m[b.categoryName] = b.score;
+  BS.forEach((names,k) => { f[NG+k] = names.reduce((a,n)=>a+(m[n]||0),0)/names.length; });
+  const d = (i,j) => { const [x1,y1]=N(i),[x2,y2]=N(j); return Math.hypot(x2-x1,y2-y1); };
+  const area = pts => { let a=0; for (let k=0;k<pts.length;k++){ const [x1,y1]=N(pts[k]),[x2,y2]=N(pts[(k+1)%pts.length]); a+=x1*y2-x2*y1; } return Math.abs(a)/2; };
+  f[NG+NB] = d(13,14)*3; f[NG+NB+1] = d(61,291); f[NG+NB+2] = d(0,17); f[NG+NB+3] = area(INNER)*8;
+  return f;
+}
+
+// ---------- DTW classifier ----------
+const MAXLEN = 40;
+function resample(seq) {
+  if (seq.length <= MAXLEN) return seq;
+  const out = []; for (let i=0;i<MAXLEN;i++) out.push(seq[Math.round(i*(seq.length-1)/(MAXLEN-1))]); return out;
+}
+let SCALE = new Float32Array(DIM).fill(1);
+function computeScale() {
+  const sum = new Float64Array(DIM), sq = new Float64Array(DIM); let n = 0;
+  for (const p of phrases) for (const s of p.samples) for (const fr of s) { n++; for (let i=0;i<DIM;i++){ sum[i]+=fr[i]; sq[i]+=fr[i]*fr[i]; } }
+  const out = new Float32Array(DIM);
+  for (let i=0;i<DIM;i++) { const sd = n>1 ? Math.sqrt(Math.max(0, sq[i]/n-(sum[i]/n)**2)) : 0; out[i] = W[i]/Math.max(sd, i<NG?0.01:0.02); }
+  SCALE = out;
+}
+function dtw(a, b) {
+  const n=a.length, m=b.length, band = Math.max(Math.abs(n-m), Math.ceil(Math.max(n,m)*0.3));
+  let prev = new Float64Array(m+1).fill(Infinity), cur = new Float64Array(m+1);
+  prev[0] = 0;
+  for (let i=1;i<=n;i++) {
+    cur.fill(Infinity);
+    const lo = Math.max(1, i-band), hi = Math.min(m, i+band), x = a[i-1];
+    for (let j=lo;j<=hi;j++) {
+      const y = b[j-1]; let d = 0;
+      for (let k=0;k<DIM;k++) { const t=(x[k]-y[k])*SCALE[k]; d+=t*t; }
+      cur[j] = Math.sqrt(d) + Math.min(prev[j], cur[j-1], prev[j-1]);
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return prev[m]/(n+m);
+}
+function rank(seq, skip) {
+  const res = [];
+  for (const p of phrases) {
+    let best = Infinity;
+    for (const s of p.samples) if (s !== skip) best = Math.min(best, dtw(seq, s));
+    if (best < Infinity) res.push({p, d:best});
+  }
+  return res.sort((x,y)=>x.d-y.d);
+}
+let refDist = null;
+function calibrate() {
+  computeScale();
+  const ds = [];
+  for (const p of phrases) if (p.samples.length>1) for (const s of p.samples) {
+    let b = Infinity; for (const o of p.samples) if (o!==s) b = Math.min(b, dtw(s,o)); ds.push(b);
+  }
+  ds.sort((a,b)=>a-b);
+  refDist = ds.length ? ds[Math.floor(ds.length/2)] : null;
+}
+
+// ---------- storage ----------
+const KEY = 'lipreader.v1';
+let phrases = [];
+const uid = () => Math.random().toString(36).slice(2,9);
+const pack = () => JSON.stringify({version:1, dim:DIM, phrases:phrases.map(p=>({id:p.id,text:p.text,samples:p.samples.map(s=>s.map(f=>Array.from(f,v=>Math.round(v*1000)/1000)))}))});
+function unpack(json) {
+  const o = JSON.parse(json);
+  if (o.dim !== DIM) throw new Error('файл от другой версии');
+  return o.phrases.map(p=>({id:p.id||uid(), text:String(p.text), samples:p.samples.map(s=>s.map(f=>Float32Array.from(f)))}));
+}
+function save() { try { localStorage.setItem(KEY, pack()); } catch {} }
+try { const s = localStorage.getItem(KEY); if (s) phrases = unpack(s); } catch {}
+
+// ---------- UI: vocabulary ----------
+let target = null; const PER = 5;
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderList() {
+  $('list').innerHTML = phrases.map(p => `<li class="${target===p?'t':''}" data-id="${p.id}">
+    <div><div class="w">${esc(p.text)}</div><div class="d"><span class="dots">${'●'.repeat(Math.min(p.samples.length,12))}</span> ${p.samples.length} образц.</div></div>
+    <button data-a="train" class="${target===p?'red':''}">${target===p?'Стоп':'Записать'}</button>
+    <button data-a="del" class="x" aria-label="Удалить">✕</button></li>`).join('') || '<li><span class="d">Словарь пуст</span></li>';
+  hint();
+}
+function hint() {
+  const h = $('hint');
+  if (target) { const left = Math.max(0, PER - target.samples.length);
+    h.className = 'go'; h.textContent = left ? `Скажи губами «${target.text}» — ещё ${left} раз, с паузой между повторами` : `«${target.text}»: образцов достаточно. Можно добавить ещё или нажать «Стоп».`;
+  } else {
+    const ready = phrases.filter(p=>p.samples.length>=2).length;
+    h.className = '';
+    h.textContent = ready>=2 ? 'Готово к распознаванию: говори губами слова из словаря.' : 'Сначала научи меня: добавь слова и запиши по 4–5 образцов каждого (нужно минимум 2 слова).';
+  }
+}
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const p = phrases.find(x => x.id === b.closest('li').dataset.id); if (!p) return;
+  if (b.dataset.a === 'train') target = target===p ? null : p;
+  else if (b.dataset.a === 'del') { phrases = phrases.filter(x=>x!==p); if (target===p) target=null; save(); calibrate(); }
+  renderList();
+});
+function addWord(t) { t = t.trim(); if (!t || phrases.some(p=>p.text.toLowerCase()===t.toLowerCase())) return null; const p={id:uid(),text:t,samples:[]}; phrases.push(p); return p; }
+$('addForm').addEventListener('submit', e => { e.preventDefault(); const p = addWord($('newWord').value); $('newWord').value=''; if (p) { target = p; save(); renderList(); } });
+$('preset').addEventListener('click', () => { for (const w of ['да','нет','привет','спасибо','пока','помоги','вода']) addWord(w); save(); renderList(); });
+
+// ---------- UI: transcript ----------
+let words = [];
+function renderOut() { $('out').innerHTML = words.map((w,i)=> i===words.length-1 ? `<span class="new">${esc(w)}</span>` : esc(w)).join(' '); }
+$('clear').addEventListener('click', ()=>{ words=[]; renderOut(); $('cands').innerHTML=''; });
+$('undo').addEventListener('click', ()=>{ words.pop(); renderOut(); });
+$('copy').addEventListener('click', async ()=>{ try { await navigator.clipboard.writeText(words.join(' ')); $('copy').textContent='Скопировано'; setTimeout(()=>$('copy').textContent='Копировать',1200);} catch {} });
+
+function showCands(r, accepted) {
+  const top = r.slice(0,4); const max = top.length ? top[top.length-1].d*1.1 : 1;
+  $('cands').innerHTML = top.map(x=>`<div class="cand"><b>${esc(x.p.text)}</b><i style="width:${Math.max(4,100*(1-x.d/max)).toFixed(0)}%"></i><span>${x.d.toFixed(2)}</span></div>`).join('')
+    + (accepted ? '' : '<div class="cand"><b style="color:var(--red)">не уверен</b><span></span><span></span></div>');
+}
+
+function onUtterance(seq) {
+  seq = resample(seq);
+  if (target) {
+    target.samples.push(seq); save(); calibrate();
+    if (target.samples.length >= PER) { flash(`«${target.text}»: записано ${PER}`); }
+    renderList(); return;
+  }
+  const r = rank(seq);
+  if (r.length < 2) { flash('Нужно хотя бы 2 слова с образцами'); return; }
+  const f = +$('rej').value/10;
+  const ok = refDist == null || r[0].d <= refDist*f;
+  showCands(r, ok);
+  if (ok) {
+    words.push(r[0].p.text); renderOut();
+    if ($('speak').checked && 'speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(r[0].p.text); u.lang='ru-RU'; speechSynthesis.speak(u); }
+  }
+}
+function flash(t) { const h=$('hint'); h.className='go'; h.textContent=t; clearTimeout(flash.t); flash.t=setTimeout(hint,1800); }
+
+// ---------- accuracy / io ----------
+$('test').addEventListener('click', () => {
+  const usable = phrases.filter(p=>p.samples.length>=2);
+  if (usable.length < 2) { $('acc').textContent = 'Нужно минимум 2 слова по 2+ образца.'; return; }
+  let ok=0, n=0; const errs = {};
+  for (const p of usable) for (const s of p.samples) { const r = rank(s, s); n++; if (r[0]?.p===p) ok++; else { const k=`${p.text} → ${r[0]?.p.text}`; errs[k]=(errs[k]||0)+1; } }
+  const e = Object.entries(errs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>`${esc(k)} (${v})`).join(', ');
+  $('acc').innerHTML = `<b>Точность на образцах: ${Math.round(100*ok/n)}%</b> (${ok} из ${n}, каждый образец проверен против остальных).` + (e ? ` Путает: ${e}.` : '');
+});
+$('exp').addEventListener('click', () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([pack()],{type:'application/json'}));
+  a.download = 'lipreader-slovar.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+});
+$('imp').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { phrases = unpack(await f.text()); target=null; save(); calibrate(); renderList(); $('acc').textContent='Словарь загружен.'; }
+  catch (err) { $('acc').textContent = 'Не удалось загрузить: ' + err.message; }
+  e.target.value='';
+});
+$('reset').addEventListener('click', () => {
+  const b = $('reset'); if (b.dataset.sure) { phrases=[]; target=null; save(); calibrate(); renderList(); b.textContent='Стереть всё'; delete b.dataset.sure; }
+  else { b.dataset.sure=1; b.textContent='Точно стереть?'; setTimeout(()=>{ delete b.dataset.sure; b.textContent='Стереть всё'; }, 3000); }
+});
+
+// ---------- modes ----------
+let mode = 'auto', held = false;
+function setMode(m) { mode = m; $('mAuto').setAttribute('aria-pressed', m==='auto'); $('mHold').setAttribute('aria-pressed', m==='hold'); $('holdBtn').hidden = m!=='hold'; abort(); }
+$('mAuto').addEventListener('click', ()=>setMode('auto'));
+$('mHold').addEventListener('click', ()=>setMode('hold'));
+const hb = $('holdBtn');
+hb.addEventListener('pointerdown', e=>{ e.preventDefault(); held=true; });
+for (const ev of ['pointerup','pointerleave','pointercancel']) hb.addEventListener(ev, ()=>{ held=false; });
+addEventListener('keydown', e=>{ if (e.code==='Space' && mode==='hold' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); held=true; } });
+addEventListener('keyup', e=>{ if (e.code==='Space') held=false; });
+
+// ---------- segmentation ----------
+let recording = false, buf = [], pre = [], activeN = 0, quietMs = 0, base = null, prevF = null, motion = 0, floor = 0.004;
+function abort() { recording=false; buf=[]; activeN=0; quietMs=0; $('rec').className=''; }
+function step(f, dt) {
+  if (!base) base = Float32Array.from(f);
+  let m = 0; if (prevF) { for (const i of MOTION_IDX) m += Math.abs(f[i]-prevF[i]); m /= MOTION_IDX.length; }
+  prevF = f; motion = motion*0.5 + m*0.5;
+  const sens = +$('sens').value, thr = Math.max(0.0025, floor*(1.4+ (10-sens)*0.45));
+  $('mbar').style.width = Math.min(100, motion/ (thr*2.5) * 100) + '%';
+  $('mthr').style.left = (100/2.5) + '%';
+  const rel = f.map((v,i)=>v-base[i]);
+
+  if (mode === 'hold') {
+    if (held) { if (!recording) { recording=true; buf=[]; $('rec').className='on'; } buf.push(rel); }
+    else if (recording) { const s=buf; abort(); if (s.length>=6) onUtterance(s); }
+    if (!held) { for (let i=0;i<DIM;i++) base[i] = base[i]*0.97 + f[i]*0.03; }
+    return;
+  }
+  if (!recording) {
+    pre.push(rel); if (pre.length>6) pre.shift();
+    if (motion > thr) { if (++activeN >= 2) { recording=true; buf=[...pre]; quietMs=0; $('rec').className='on'; } }
+    else { activeN = 0; floor = floor*0.98 + motion*0.02; for (let i=0;i<DIM;i++) base[i] = base[i]*0.97 + f[i]*0.03; }
+    return;
+  }
+  buf.push(rel);
+  quietMs = motion < thr*0.8 ? quietMs+dt : 0;
+  if (quietMs > 450 || buf.length > 150) {
+    const trim = Math.max(0, Math.round(quietMs/ Math.max(dt,16)) - 3);
+    const s = buf.slice(0, buf.length - trim); abort(); pre=[];
+    if (s.length >= 8) onUtterance(s);
+  }
+}
+
+// ---------- video loop ----------
+const vid = $('vid'), view = $('view'), vctx = view.getContext('2d'), zoom = $('zoom'), zctx = zoom.getContext('2d');
+let lm = null, lastT = 0, running = false;
+function draw(L) {
+  const w = view.width = vid.videoWidth, h = view.height = vid.videoHeight;
+  vctx.save(); vctx.translate(w,0); vctx.scale(-1,1); vctx.drawImage(vid,0,0,w,h);
+  if (L) {
+    vctx.lineWidth = Math.max(2, w/320);
+    for (const [ring,col] of [[OUTER,'#e4002b'],[INNER,'#ffffff']]) {
+      vctx.strokeStyle = col; vctx.beginPath();
+      ring.forEach((i,k)=>{ const x=L[i].x*w, y=L[i].y*h; k?vctx.lineTo(x,y):vctx.moveTo(x,y); }); vctx.closePath(); vctx.stroke();
+    }
+  }
+  vctx.restore();
+  if (L) {
+    const xs = OUTER.map(i=>L[i].x*w), ys = OUTER.map(i=>L[i].y*h);
+    const cx = (Math.min(...xs)+Math.max(...xs))/2, cy = (Math.min(...ys)+Math.max(...ys))/2;
+    const bw = (Math.max(...xs)-Math.min(...xs))*1.7, bh = bw/2;
+    zctx.drawImage(view, w-cx-bw/2, cy-bh/2, bw, bh, 0, 0, zoom.width, zoom.height);
+  } else { zctx.fillStyle='#000'; zctx.fillRect(0,0,zoom.width,zoom.height); }
+}
+function loop() {
+  if (!running) return;
+  requestAnimationFrame(loop);
+  if (!lm || vid.readyState < 2 || vid.paused) return;
+  const now = performance.now(); if (now - lastT < 28) return;
+  const dt = lastT ? now-lastT : 33; lastT = now;
+  const r = lm.detectForVideo(vid, now);
+  const L = r.faceLandmarks?.[0];
+  draw(L);
+  if (!L) { if (recording) abort(); setStatus('Лицо не видно — повернись к камере', true); return; }
+  setStatus(target ? `Запись образцов: «${target.text}»` : 'Камера работает. Микрофон не используется.');
+  step(features(L, r.faceBlendshapes?.[0]?.categories, vid.videoWidth, vid.videoHeight), dt);
+}
+function begin() { $('startBox').hidden = true; running = true; lastT = 0; loop(); }
+$('camBtn').addEventListener('click', async () => {
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:720},facingMode:'user'}, audio:false});
+    vid.srcObject = st; await vid.play(); begin();
+  } catch (e) { setStatus('Нет доступа к камере: ' + e.message, true); }
+});
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  vid.srcObject = null; vid.src = URL.createObjectURL(f); vid.loop = false; await vid.play().catch(()=>{}); begin();
+});
+
+// ---------- init ----------
+renderList(); calibrate();
+try {
+  const fs = await FilesetResolver.forVisionTasks('./vendor/wasm');
+  const opts = d => ({baseOptions:{modelAssetPath:'./vendor/face_landmarker.task', delegate:d}, runningMode:'VIDEO', numFaces:1, outputFaceBlendshapes:true});
+  try { lm = await FaceLandmarker.createFromOptions(fs, opts('GPU')); } catch { lm = await FaceLandmarker.createFromOptions(fs, opts('CPU')); }
+  $('camBtn').disabled = false; setStatus('Модель готова. Включи камеру.');
+} catch (e) {
+  setStatus(location.protocol==='file:' ? 'Открой через start-файл (нужен локальный сервер), а не двойным кликом по index.html' : 'Не удалось загрузить модель: ' + e.message, true);
+}
+window.__lip = { features, dtw, rank, calibrate, onUtterance, get phrases(){return phrases;}, set phrases(v){phrases=v;}, DIM };
+}
+</script>
+</body>
+</html>
